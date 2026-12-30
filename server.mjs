@@ -53,7 +53,7 @@ const DENY_PART = new Set(['.omp', '.codex', '.ssh', '.gnupg', '.aws', '.gemini'
 const isDenied = (p) => {
   const l = p.toLowerCase();
   const name = path.basename(l);
-  return DENY_NAME.has(name) || /^\.env\./.test(name) || /token.*\.txt$/.test(name) || name.includes('credential')
+  return DENY_NAME.has(name) || /^\.env(?!(?:\.(?:example|sample|template))$)/.test(name) || /token.*\.txt$/.test(name) || name.includes('credential')
     || l.split(/[\\/]/).some((part) => DENY_PART.has(part)) || /\.(pem|key|pfx|p12)$/.test(l);
 };
 
@@ -65,13 +65,20 @@ const readJson = (p, d) => { try { return JSON.parse(fs.readFileSync(p, 'utf8').
 // 프로젝트 루트 안쪽인지 (실제 경로 기준)
 function inside(root, rel) {
   if (typeof rel !== 'string' || !rel || path.isAbsolute(rel) || rel.split(/[\\/]/).includes('..')) return null;
-  const full = path.resolve(root, rel);
-  let real = full;
-  try { real = fs.realpathSync.native(full); } catch { /* 아직 없음 — 요청 경로로 판단 */ }
-  const r = path.resolve(root).toLowerCase() + path.sep;
-  if (!real.toLowerCase().startsWith(r) || !full.toLowerCase().startsWith(r)) return null;
-  if (isDenied(real) || isDenied(full)) return null;
-  return real;
+  try {
+    const base = fs.realpathSync.native(root);
+    let full = root;
+    for (const part of rel.split(/[\\/]/)) {
+      if (!part || part === '.') continue;
+      if (part.includes(':')) return null;
+      full = path.join(full, part);
+      if (isDenied(full) || fs.lstatSync(full).isSymbolicLink()) return null;
+    }
+    const real = fs.realpathSync.native(full);
+    const relative = path.relative(base, real);
+    if (path.isAbsolute(relative) || relative === '..' || relative.startsWith('..' + path.sep)) return null;
+    return isDenied(real) ? null : real;
+  } catch { return null; }
 }
 
 // 보고·리뷰 앞부분에서 판정 한 줄
@@ -107,12 +114,16 @@ const titleOf = (file) => {
 function autoTasks(pj) {
   const out = [];
   if (!pj.autoScan) return out;
-  const dir = path.join(pj.root, pj.autoScan);
+  const dir = inside(pj.root, pj.autoScan);
+  if (!dir) return out;
   let names = [];
   try { names = fs.readdirSync(dir).filter((n) => n.endsWith('.md') && !n.startsWith('_')); } catch { return out; }
   const now = Date.now();
   for (const n of names) {
-    const full = path.join(dir, n); const st = safeStat(full); if (!st) continue;
+    const full = inside(pj.root, path.join(pj.autoScan, n));
+    if (!full) continue;
+    const st = safeStat(full);
+    if (!st?.isFile()) continue;
     const opened = st.birthtimeMs || st.mtimeMs;
     if (now - opened > SCAN_MS) continue;
     const base = n.slice(0, -3);
@@ -122,7 +133,9 @@ function autoTasks(pj) {
     if (joint) {
       id = joint[1];
       // 머리말의 "**Codex** → `handoff\review\T-1-Codex.md`" 줄
-      const head = fs.readFileSync(full, 'utf8').split(/\r?\n/).slice(0, 25);
+      let head;
+      try { head = fs.readFileSync(full, 'utf8').split(/\r?\n/).slice(0, 25); }
+      catch { continue; }
       for (const l of head) {
         const m = l.match(/\*\*([^*]+)\*\*\s*→\s*`([^`]+)`/);
         if (m) agents[m[1].trim()] = { expect: [m[2].trim()], openedAt: opened };
@@ -310,7 +323,10 @@ let timer = null;
 const kick = () => { clearTimeout(timer); timer = setTimeout(refresh, 400); };
 const watchDirs = new Set([TASKS_DIR]);
 for (const pj of CFG.projects) {
-  for (const rel of pj.watch ?? [pj.autoScan, ...(pj.outDirs ?? [])].filter(Boolean)) watchDirs.add(path.join(pj.root, rel));
+  for (const rel of pj.watch ?? [pj.autoScan, ...(pj.outDirs ?? [])].filter(Boolean)) {
+    const dir = inside(pj.root, rel);
+    if (dir) watchDirs.add(dir);
+  }
 }
 for (const d of watchDirs) {
   try { fs.watch(d, { recursive: true }, (_e, f) => { if (!f || /\.(md|json)$/i.test(f)) kick(); }); }
@@ -323,13 +339,16 @@ const server = http.createServer((req, res) => {
   const p = u.pathname.replace(/^\/board(?=\/|$)/, '') || '/';
   const sec = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store' };
   if (req.method !== 'GET') { res.writeHead(405, sec); return res.end(); }
-  if (p === '/usage' || p === '/api/usage' || p === '/api/live') {
+  const usageRoute = ['/usage', '/api/usage', '/api/live'].includes(p);
+  if (usageRoute || ['/state', '/api/state', '/events'].includes(p)) {
     const host = req.headers.host;
     if (!['127.0.0.1:'+PORT, 'localhost:'+PORT].includes(host)
         || req.headers['x-forwarded-for'] || req.headers.forwarded || req.headers['x-forwarded-host']
-        || u.pathname !== p || (p !== '/usage' && req.headers['sec-fetch-site'] === 'cross-site')) {
+        || (usageRoute && u.pathname !== p) || (p !== '/usage' && req.headers['sec-fetch-site'] === 'cross-site')) {
       res.writeHead(403,sec); return res.end();
     }
+  }
+  if (usageRoute) {
     if (p === '/api/live') {
       if (Object.keys(req.headers).some(k=>/^(?:forwarded|via|x-real-ip|x-forwarded)/.test(k)) ||
           !['same-origin','none',undefined].includes(req.headers['sec-fetch-site'])) {

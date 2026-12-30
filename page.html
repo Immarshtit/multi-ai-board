@@ -1,0 +1,1205 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 진행판</title>
+<style>
+:root {
+  color-scheme:light;
+  --page:#f3f2ed;
+  --paper:#fffefa;
+  --inset:#eeeee7;
+  --line:#d5d8ce;
+  --ink:#202a26;
+  --muted:#515e57;
+  --green:#21644c;
+  --green-bg:#e4f0e8;
+  --amber:#81440d;
+  --amber-bg:#f6e8d6;
+  --red:#8c403a;
+  --red-bg:#f4e6e1;
+  --track:#e1e4db;
+  --focus:#225f99;
+  --active:#263a33;
+  --on-active:#fffefa;
+  --danger-badge:var(--red-bg);
+  --shadow-sm:0 1px 2px rgb(0 0 0 / .05);
+  --shadow-card:0 1px 3px rgb(0 0 0 / .06), 0 1px 2px rgb(0 0 0 / .04);
+  --r-sm:8px; --r-md:12px; --r-lg:14px; --r-pill:999px;
+}
+:root[data-theme="dark"] {
+  color-scheme:dark;
+  --page:#191f1d;
+  --paper:#222b27;
+  --inset:#2c3732;
+  --line:#3c4942;
+  --ink:#eef3ec;
+  --muted:#b2c0b7;
+  --green:#97d4b4;
+  --green-bg:#243e32;
+  --amber:#f0bf83;
+  --amber-bg:#453723;
+  --red:#f0afa6;
+  --red-bg:#452f2c;
+  --track:#39463f;
+  --focus:#a7d5ff;
+  --active:#d9eadc;
+  --on-active:#1d2b24;
+  --danger-badge:var(--inset);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme:dark;
+    --page:#191f1d;
+    --paper:#222b27;
+    --inset:#2c3732;
+    --line:#3c4942;
+    --ink:#eef3ec;
+    --muted:#b2c0b7;
+    --green:#97d4b4;
+    --green-bg:#243e32;
+    --amber:#f0bf83;
+    --amber-bg:#453723;
+    --red:#f0afa6;
+    --red-bg:#452f2c;
+    --track:#39463f;
+    --focus:#a7d5ff;
+    --active:#d9eadc;
+    --on-active:#1d2b24;
+    --danger-badge:var(--inset);
+  }
+}
+
+*, *::before, *::after { box-sizing:border-box; }
+html { -webkit-text-size-adjust:100%; scroll-behavior:smooth; scroll-padding-top:68px; }
+body {
+  margin:0; background:var(--page); color:var(--ink);
+  font:15px/1.48 system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif;
+  min-height:100vh;
+}
+button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; }
+button:focus-visible { outline:2px solid var(--focus); outline-offset:-3px; }
+.ico { display:inline-block; flex-shrink:0; vertical-align:-0.15em; }
+
+/* === 1. 머리 줄 === */
+.app-header {
+  position:sticky; top:0; z-index:20;
+  background:var(--paper); border-bottom:1px solid var(--line); box-shadow:var(--shadow-sm);
+}
+.header-inner {
+  max-width:1240px; margin:0 auto; padding:6px 12px;
+  display:flex; align-items:center; gap:8px; min-height:54px;
+}
+.brand h1 { margin:0; font-size:16.5px; font-weight:800; letter-spacing:-0.02em; white-space:nowrap; }
+.header-right { margin-left:auto; display:flex; align-items:center; gap:6px; flex-shrink:0; }
+.conn-details { display:grid; justify-items:end; gap:1px; }
+.conn-pill {
+  display:inline-flex; align-items:center; gap:5px;
+  font-size:12px; font-weight:700; color:var(--muted); white-space:nowrap;
+}
+.conn-pill.live { color:var(--green); }
+.conn-pill.disconnected { color:var(--red); }
+.conn-pill.reconnecting { color:var(--amber); }
+.conn-time { color:var(--muted); font-size:12px; font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.theme-btn {
+  min-width:44px; min-height:44px; padding:0 9px; border-radius:var(--r-sm);
+  border:1px solid var(--line); background:var(--inset); color:var(--muted);
+  display:inline-flex; align-items:center; justify-content:center; gap:5px; font-size:12.5px; font-weight:600;
+}
+.theme-btn:hover { background:var(--inset); color:var(--ink); }
+.theme-btn .theme-lbl { display:none; }
+@media (min-width:520px) { .theme-btn .theme-lbl { display:inline; } }
+
+.offline-banner {
+  background:var(--inset); border-bottom:1px solid var(--line);
+  color:var(--red); font-size:13px; font-weight:600; padding:9px 12px;
+}
+.offline-banner-inner { max-width:1240px; margin:0 auto; display:flex; align-items:center; gap:8px; }
+.offline-banner[hidden] { display:none; }
+
+/* === 메인 그리드 === */
+.board-shell {
+  max-width:1240px; margin:0 auto; padding:12px 12px 44px;
+  display:grid; grid-template-columns:minmax(0,1fr); gap:12px;
+}
+.board-shell.is-offline {
+  --green:var(--muted); --amber:var(--muted); --red:var(--muted);
+  --amber-bg:var(--inset); --red-bg:var(--inset); --danger-badge:var(--inset);
+}
+.board-shell.is-offline .task-card,
+.board-shell.is-offline .usage-card,
+.board-shell.is-offline .kpi-btn { border-style:dashed; }
+.col-primary { display:flex; flex-direction:column; gap:13px; min-width:0; }
+
+@media (min-width:1024px) {
+  .header-inner { padding:6px 24px; }
+  .board-shell {
+    padding:16px 24px 48px;
+    grid-template-columns:minmax(0,1fr) 368px;
+    grid-template-rows:auto 1fr;
+    grid-template-areas:"summary usage" "tasks usage";
+    align-items:start; gap:14px 20px;
+  }
+  .area-summary { grid-area:summary; }
+  /* 한도 칸은 따로 스크롤: 화면이 낮으면(RDP 175% ≈ 617px) 작업 목록을 끝까지 내리지 않아도 다 보이게 */
+  .area-usage   {
+    grid-area:usage; position:sticky; top:66px;
+    max-height:calc(100vh - 82px); max-height:calc(100dvh - 82px);
+    overflow-y:auto; overscroll-behavior:contain; scrollbar-gutter:stable;
+    padding:0 2px 4px 0; border-radius:var(--r-lg);
+  }
+  .area-tasks   { grid-area:tasks; }
+}
+
+/* === 2. 요약 스트립 === */
+.quota-handoff {
+  margin-bottom:8px; padding:8px 10px;
+  border:1px solid var(--line); border-radius:var(--r-md);
+  background:var(--paper); color:var(--muted); font-size:12px;
+  overflow-wrap:anywhere;
+}
+.quota-handoff.has-message { border-left:4px solid var(--amber); background:var(--amber-bg); color:var(--amber); }
+.quota-handoff p { margin:0; }
+.quota-handoff-message { font-size:13px; font-weight:700; }
+.quota-handoff-note { color:var(--muted); }
+.summary-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; }
+.kpi-btn {
+  min-height:58px; padding:8px 9px; border-radius:var(--r-md);
+  border:1px solid var(--line); background:var(--paper); box-shadow:var(--shadow-sm);
+  display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:2px;
+  text-align:left; min-width:0;
+  transition:border-color .12s ease, background-color .12s ease;
+}
+.kpi-btn:hover .kpi-top > span { text-decoration:underline; }
+.kpi-top {
+  display:flex; align-items:center; gap:4px;
+  font-size:12px; font-weight:700; color:var(--muted); white-space:nowrap;
+}
+.kpi-num { font-size:21px; font-weight:800; line-height:1.1; font-variant-numeric:tabular-nums; color:var(--muted); }
+.kpi-btn.is-green { --signal:var(--green); }
+.kpi-btn.is-amber { --signal:var(--amber); }
+.kpi-btn.is-red { --signal:var(--red); }
+.kpi-top .ico, .kpi-btn.has-items .kpi-num { color:var(--signal); }
+
+/* === 3. AI 사용량 칸 === */
+.usage-panel {
+  background:var(--paper); border:1px solid var(--line);
+  border-radius:var(--r-lg); box-shadow:var(--shadow-sm); overflow:hidden;
+}
+.usage-toggle {
+  width:100%; min-height:46px; padding:7px 12px; border-left:4px solid transparent;
+  display:flex; align-items:center; gap:8px; text-align:left;
+  background:var(--paper);
+}
+.usage-toggle:hover .usage-summary-text { text-decoration:underline; }
+.usage-toggle.is-danger { border-left-color:var(--red); background:var(--red-bg); color:var(--red); }
+.usage-toggle.is-warn { color:var(--amber); }
+.usage-summary-text { flex:1 1 auto; min-width:0; font-size:13px; font-weight:600; line-height:1.35; overflow-wrap:anywhere; }
+.usage-toggle-hint { flex-shrink:0; font-size:12px; font-weight:700; color:var(--muted); display:inline-flex; align-items:center; gap:3px; white-space:nowrap; }
+.usage-toggle.is-danger .usage-toggle-hint { color:var(--red); }
+.usage-toggle.is-warn .usage-toggle-hint { color:var(--amber); }
+
+.usage-body { border-top:1px solid var(--line); padding:8px 10px 10px; display:flex; flex-direction:column; gap:7px; }
+.usage-body[hidden] { display:none; }
+.usage-head-note { display:flex; align-items:center; justify-content:space-between; font-size:12px; color:var(--muted); padding:0 2px; }
+.usage-card {
+  background:var(--paper); border:1px solid var(--line); border-radius:var(--r-sm);
+  padding:6px 10px; display:flex; flex-direction:column; gap:6px;
+}
+.usage-card.status-stale { border-style:dashed; }
+.usage-card.status-stale .meter-label,
+.usage-card.status-stale .meter-pct { color:var(--muted); }
+.usage-card-top { display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; }
+.usage-name { font-size:13px; font-weight:700; color:var(--ink); }
+
+.status-badge {
+  display:inline-flex; align-items:center; gap:4px; padding:2px 8px;
+  border-radius:var(--r-pill); font-size:12px; font-weight:700; white-space:nowrap;
+  background:var(--inset); color:var(--muted);
+}
+.status-badge.ok { color:var(--green); }
+.status-badge.warn, .status-badge.login { color:var(--amber); }
+.status-badge.danger, .status-badge.error { color:var(--red); }
+.status-badge.danger { background:var(--danger-badge); }
+
+.meter-list { display:flex; flex-direction:column; gap:5px; }
+.meter-list.secondary { border-top:1px solid var(--line); padding-top:6px; }
+.meter-group-label { color:var(--muted); font-size:12px; font-weight:700; }
+.meter-row { display:flex; flex-direction:column; gap:2px; }
+.meter-meta { display:flex; align-items:baseline; justify-content:space-between; gap:6px; font-size:12px; }
+.meter-label { font-weight:600; color:var(--ink); display:inline-flex; align-items:center; gap:4px; }
+.meter-pct { font-weight:800; font-variant-numeric:tabular-nums; }
+.meter-pct.tier-ok { color:var(--ink); }
+.meter-pct.tier-warn { color:var(--amber); }
+.meter-pct.tier-danger { color:var(--red); }
+.meter-reset { color:var(--muted); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.meter-track { height:6px; border-radius:var(--r-pill); background:var(--track); overflow:hidden; }
+.meter-fill { height:100%; border-radius:var(--r-pill); }
+.meter-fill.tier-ok { background:var(--green); }
+.meter-fill.tier-warn { background:var(--amber); }
+.meter-fill.tier-danger {
+  background:repeating-linear-gradient(-45deg, var(--red) 0 6px, var(--track) 6px 9px);
+}
+
+.res-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+.res-box { background:var(--paper); border:1px solid var(--line); border-radius:var(--r-sm); padding:4px 8px; font-size:12px; }
+.res-box.shortage { color:var(--amber); }
+.res-k { color:var(--muted); font-weight:600; display:block; }
+.res-box.shortage .res-k { color:var(--amber); }
+.res-v { font-weight:800; font-variant-numeric:tabular-nums; }
+.usage-note { font-size:12px; color:var(--muted); line-height:1.4; overflow-wrap:anywhere; }
+.usage-note.is-alert { color:var(--ink); font-weight:600; }
+
+/* === 4·5·6. 섹션 및 작업 카드 === */
+.section-block { display:flex; flex-direction:column; gap:8px; }
+.section-head { display:flex; align-items:center; gap:7px; padding:2px 2px 0; }
+.section-title { margin:0; font-size:14px; font-weight:800; color:var(--ink); display:inline-flex; align-items:center; gap:6px; }
+.section-count {
+  font-size:12px; font-weight:700; padding:1px 8px; border-radius:var(--r-pill);
+  background:var(--inset); color:var(--muted); font-variant-numeric:tabular-nums;
+}
+.section-head.is-ready .ico, .section-head.is-ready .section-count { color:var(--green); }
+
+.task-card {
+  background:var(--paper); border:1px solid var(--line); border-left:4px solid var(--line);
+  border-radius:var(--r-md); box-shadow:var(--shadow-card); overflow:hidden;
+  transition:border-color .15s ease, background-color .15s ease;
+}
+.task-card.light-green { border-left-color:var(--green); }
+.task-card.light-amber { border-left-color:var(--amber); }
+.task-card.light-red { border-left-color:var(--red); }
+
+@keyframes flash-change { 0% { box-shadow:0 0 0 2px var(--muted); } 100% { box-shadow:var(--shadow-card); } }
+.task-card.just-changed { animation:flash-change 1.2s ease-out; }
+
+.task-trigger {
+  width:100%; padding:9px 12px; display:flex; flex-direction:column; gap:8px;
+  text-align:left; min-height:44px;
+}
+.task-trigger:hover .task-title { text-decoration:underline; text-underline-offset:3px; }
+.task-top-row { display:flex; align-items:center; gap:5px; flex-wrap:wrap; width:100%; }
+.task-id {
+  font-size:12.5px; font-weight:800; padding:2px 7px; border-radius:6px;
+  background:var(--inset); color:var(--ink); font-variant-numeric:tabular-nums;
+}
+.proj-badge {
+  font-size:12px; font-weight:700; padding:2px 7px; border-radius:6px;
+  border:1px solid var(--line); background:var(--inset); color:var(--muted);
+}
+.task-meta {
+  margin-left:auto; font-size:12px; color:var(--muted);
+  display:inline-flex; align-items:center; gap:4px; font-variant-numeric:tabular-nums;
+  min-width:0; overflow-wrap:anywhere;
+}
+.expand-chev { display:inline-flex; color:var(--muted); transition:transform .15s ease; }
+.task-trigger[aria-expanded="true"] .expand-chev { transform:rotate(180deg); }
+
+.task-title {
+  margin:0; font-size:15px; font-weight:700; line-height:1.4; color:var(--ink);
+  overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden;
+}
+.task-trigger[aria-expanded="true"] .task-title { display:block; -webkit-line-clamp:unset; overflow:visible; }
+
+.agents-wrap { display:flex; flex-wrap:wrap; gap:6px; width:100%; }
+.agent-chip {
+  display:inline-flex; align-items:center; flex-wrap:wrap; gap:4px 5px;
+  padding:4px 8px; border-radius:var(--r-sm);
+  font-size:13px; line-height:1.3; max-width:100%; background:var(--inset);
+}
+.agent-chip.light-green, .detail-agent-head.light-green { --agent-tone:var(--green); }
+.agent-chip.light-amber, .detail-agent-head.light-amber { --agent-tone:var(--amber); }
+.agent-chip.light-red, .detail-agent-head.light-red { --agent-tone:var(--red); }
+.agent-chip.needs-attention { background:var(--amber-bg); }
+.agent-chip .ico, .ag-label, .detail-agent-head .ico { color:var(--agent-tone); }
+.ag-name { font-weight:800; overflow-wrap:anywhere; }
+.ag-label { font-weight:600; white-space:nowrap; }
+.ag-extra { font-size:12px; color:var(--muted); overflow-wrap:anywhere; }
+
+.task-detail {
+  border-top:1px solid var(--line); background:var(--inset);
+  padding:8px 12px 10px; display:flex; flex-direction:column; gap:9px; font-size:13px;
+}
+.task-detail[hidden] { display:none; }
+.detail-meta-list { display:flex; flex-wrap:wrap; gap:5px 12px; font-size:12px; color:var(--muted); }
+.detail-path { font-family:ui-monospace,"Cascadia Mono",Consolas,monospace; font-size:12px; color:var(--ink); word-break:break-all; }
+.detail-agents { display:flex; flex-direction:column; gap:6px; }
+.detail-agent-row { background:var(--paper); border:1px solid var(--line); border-radius:var(--r-sm); padding:6px 10px; display:flex; flex-direction:column; gap:4px; }
+.detail-agent-head { display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:13px; }
+.detail-agent-sub { font-size:12px; color:var(--muted); overflow-wrap:anywhere; }
+
+.done-section { background:var(--paper); border:1px solid var(--line); border-radius:var(--r-md); overflow:hidden; }
+.done-toggle {
+  width:100%; min-height:46px; padding:10px 12px; display:flex; align-items:center; justify-content:space-between;
+  font-size:13.5px; font-weight:700; color:var(--muted); background:var(--paper);
+}
+.done-toggle:hover { background:var(--inset); color:var(--ink); }
+.done-list { border-top:1px solid var(--line); padding:9px; display:flex; flex-direction:column; gap:8px; }
+.done-list[hidden] { display:none; }
+
+.empty-card {
+  background:var(--paper); border:1px solid var(--line); border-radius:var(--r-lg);
+  padding:26px 16px; text-align:center; display:flex; flex-direction:column; align-items:center; gap:8px;
+}
+.empty-icon {
+  width:44px; height:44px; border-radius:var(--r-pill); background:var(--inset); border:1px solid var(--line);
+  color:var(--green); display:inline-flex; align-items:center; justify-content:center;
+}
+.empty-title { margin:0; font-size:16px; font-weight:800; color:var(--ink); }
+.empty-desc { margin:0; font-size:13.5px; color:var(--muted); max-width:340px; }
+.empty-projs { margin-top:4px; display:flex; gap:6px; flex-wrap:wrap; justify-content:center; }
+
+.skel { border-radius:var(--r-sm); background:var(--inset); animation:skel-pulse 1.5s ease-in-out infinite; }
+@keyframes skel-pulse { 0%,100% { opacity:.55; } 50% { opacity:.95; } }
+.skel-card { background:var(--paper); border:1px solid var(--line); border-radius:var(--r-md); padding:13px; display:flex; flex-direction:column; gap:9px; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior:auto; }
+  .task-card.just-changed, .skel { animation:none; }
+  .expand-chev, .kpi-btn, .task-card { transition:none; }
+}
+
+@media (forced-colors: active) {
+  button:focus-visible { outline-color:Highlight; }
+  .meter-track { outline:1px solid CanvasText; outline-offset:-1px; }
+  .meter-fill { forced-color-adjust:none; background:CanvasText; }
+  .meter-fill.tier-danger { background:repeating-linear-gradient(-45deg, CanvasText 0 6px, Canvas 6px 9px); }
+}
+</style>
+</head>
+<body>
+
+<header class="app-header">
+  <div class="header-inner">
+    <div class="brand"><h1>AI 진행판</h1></div>
+    <div class="header-right">
+      <a id="history-link" href="/usage" style="font-size:13px;font-weight:700;color:inherit;text-underline-offset:4px" hidden>AI 사용 기록 ↗</a>
+      <script>if (['localhost','127.0.0.1'].includes(location.hostname) && !location.pathname.startsWith('/board')) document.getElementById('history-link').hidden=false;</script>
+      <div class="conn-details" role="status" aria-live="polite">
+        <span class="conn-pill" id="conn-pill"></span>
+        <span class="conn-time" id="conn-time" hidden></span>
+      </div>
+      <button type="button" class="theme-btn" id="theme-btn" aria-label="테마 전환"></button>
+    </div>
+  </div>
+</header>
+
+<div class="offline-banner" id="offline-banner" role="alert" hidden>
+  <div class="offline-banner-inner" id="offline-banner-inner"></div>
+</div>
+
+<main class="board-shell" id="board-shell">
+  <section class="area-summary" aria-label="작업 요약">
+    <div class="quota-handoff" id="quota-handoff" role="status" hidden>
+      <p class="quota-handoff-message" data-field="message" hidden></p>
+      <p data-field="detail" hidden></p>
+      <p class="quota-handoff-note" data-field="note" hidden></p>
+    </div>
+    <div id="summary-kpis"></div>
+    <!-- live-models -->
+  </section>
+  <aside class="area-usage" aria-label="AI 사용량" id="area-usage"></aside>
+  <div class="area-tasks col-primary" id="area-tasks"></div>
+</main>
+
+<script>
+(() => {
+  'use strict';
+
+  // === DOM / SVG 유틸 (innerHTML 미사용) ===
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = String(text);
+    return n;
+  };
+
+  function iconSvg(kind, size = 14) {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('width', String(size));
+    svg.setAttribute('height', String(size));
+    svg.setAttribute('aria-hidden', 'true');
+    svg.classList.add('ico');
+    const add = (t, a) => {
+      const n = document.createElementNS(SVG_NS, t);
+      for (const [k, v] of Object.entries(a)) n.setAttribute(k, String(v));
+      svg.appendChild(n);
+    };
+    switch (kind) {
+      case 'check':
+        add('circle', { cx:8, cy:8, r:6.5, fill:'none', stroke:'currentColor', 'stroke-width':1.2 });
+        add('path', { d:'M4.5 8.2L7 10.7L11.8 5.5', fill:'none', stroke:'currentColor', 'stroke-width':2, 'stroke-linecap':'round', 'stroke-linejoin':'round' });
+        break;
+      case 'warn':
+        add('path', { d:'M8 1.6L14.8 13.6H1.2Z', fill:'none', stroke:'currentColor', 'stroke-width':1.4, 'stroke-linejoin':'round' });
+        add('path', { d:'M8 5.6V9.3', stroke:'currentColor', 'stroke-width':1.8, 'stroke-linecap':'round' });
+        add('circle', { cx:8, cy:11.7, r:1, fill:'currentColor' });
+        break;
+      case 'working':
+        add('circle', { cx:8, cy:8, r:6.2, fill:'none', stroke:'currentColor', 'stroke-width':1.7 });
+        add('circle', { cx:8, cy:8, r:2.8, fill:'currentColor' });
+        break;
+      case 'wait':
+        add('rect', { x:3, y:3, width:10, height:10, rx:1, fill:'none', stroke:'currentColor', 'stroke-width':1.6 });
+        add('rect', { x:6, y:6, width:4, height:4, rx:.8, fill:'currentColor' });
+        break;
+      case 'danger':
+        add('circle', { cx:8, cy:8, r:6.6, fill:'none', stroke:'currentColor', 'stroke-width':1.5 });
+        add('path', { d:'M8 4.4V8.8', stroke:'currentColor', 'stroke-width':1.9, 'stroke-linecap':'round' });
+        add('circle', { cx:8, cy:11.4, r:1.05, fill:'currentColor' });
+        break;
+      case 'offline':
+        add('circle', { cx:8, cy:8, r:6.6, fill:'none', stroke:'currentColor', 'stroke-width':1.5 });
+        add('path', { d:'M5.5 5.5L10.5 10.5M10.5 5.5L5.5 10.5', stroke:'currentColor', 'stroke-width':1.7, 'stroke-linecap':'round' });
+        break;
+      case 'lock':
+        add('rect', { x:3.2, y:7.2, width:9.6, height:6.6, rx:1.6, fill:'none', stroke:'currentColor', 'stroke-width':1.4 });
+        add('path', { d:'M5.4 7.2V5.3a2.6 2.6 0 0 1 5.2 0v1.9', fill:'none', stroke:'currentColor', 'stroke-width':1.5 });
+        break;
+      case 'clock':
+        add('circle', { cx:8, cy:8, r:6.3, fill:'none', stroke:'currentColor', 'stroke-width':1.5 });
+        add('path', { d:'M8 4.6V8.2L10.6 9.8', fill:'none', stroke:'currentColor', 'stroke-width':1.6, 'stroke-linecap':'round', 'stroke-linejoin':'round' });
+        break;
+      case 'manual':
+        add('circle', { cx:8, cy:8, r:6.3, fill:'none', stroke:'currentColor', 'stroke-width':1.5 });
+        add('path', { d:'M8 7.4V11.2', stroke:'currentColor', 'stroke-width':1.7, 'stroke-linecap':'round' });
+        add('circle', { cx:8, cy:5.1, r:.95, fill:'currentColor' });
+        break;
+      case 'chev':
+        add('path', { d:'M4.2 6.2L8 10L11.8 6.2', fill:'none', stroke:'currentColor', 'stroke-width':1.8, 'stroke-linecap':'round', 'stroke-linejoin':'round' });
+        break;
+      case 'sun':
+        add('circle', { cx:8, cy:8, r:3.1, fill:'none', stroke:'currentColor', 'stroke-width':1.6 });
+        add('path', { d:'M8 1.5v1.8M8 12.7v1.8M1.5 8h1.8M12.7 8h1.8M3.4 3.4l1.3 1.3M11.3 11.3l1.3 1.3M12.6 3.4l-1.3 1.3M4.7 11.3l-1.3 1.3', stroke:'currentColor', 'stroke-width':1.4, 'stroke-linecap':'round' });
+        break;
+      case 'moon':
+        add('path', { d:'M12.7 9.8A5.4 5.4 0 0 1 6.2 3.3a5.5 5.5 0 1 0 6.5 6.5Z', fill:'none', stroke:'currentColor', 'stroke-width':1.6, 'stroke-linejoin':'round' });
+        break;
+      default:
+        add('circle', { cx:8, cy:8, r:4, fill:'currentColor' });
+    }
+    return svg;
+  }
+
+  // 상대 시각은 렌더할 때의 현재 시각을 기준으로 표시한다.
+  const clock = new Intl.DateTimeFormat('ko-KR', {
+    timeZone:'Asia/Seoul', hour:'2-digit', minute:'2-digit', hourCycle:'h23'
+  });
+  const shortDate = new Intl.DateTimeFormat('ko-KR', {
+    timeZone:'Asia/Seoul', month:'numeric', day:'numeric'
+  });
+
+  function formatClock(ms) {
+    return ms ? clock.format(ms) : '--:--';
+  }
+  function formatAgo(fromMs, nowMs) {
+    if (!fromMs || !nowMs) return '';
+    const min = Math.max(0, Math.round((nowMs - fromMs) / 60000));
+    if (min < 1) return '방금';
+    if (min < 120) return `${min}분 전`;
+    const hr = Math.round(min / 60);
+    if (hr < 24) return `${hr}시간 전`;
+    return `${Math.round(hr / 24)}일 전`;
+  }
+  function formatUntil(targetMs, nowMs) {
+    if (!targetMs || !nowMs) return '';
+    const min = Math.round((targetMs - nowMs) / 60000);
+    if (min <= 0) return '곧 초기화';
+    if (min < 60) return `${min}분 뒤 초기화`;
+    const hr = Math.floor(min / 60), remMin = min % 60;
+    if (hr < 24) return remMin >= 5 ? `${hr}시간 ${remMin}분 뒤` : `${hr}시간 뒤`;
+    const days = Math.floor(hr / 24), remHr = hr % 24;
+    return remHr >= 2 ? `${days}일 ${remHr}시간 뒤` : `${days}일 뒤`;
+  }
+
+  function formatNote(note, label) {
+    if (!note) return '';
+    if (Array.isArray(note)) {
+      return note
+        .filter((x) => typeof x === 'string' && x.trim())
+        .map((x) => x.trim())
+        .filter((x) => !(label === '막힘' && x.toLowerCase() === 'blocked'))
+        .join(' · ');
+    }
+    return typeof note === 'string' ? note.trim() : String(note);
+  }
+  function agentIconKind(a) {
+    if (a.light === 'green') return 'check';
+    if (a.light === 'amber') return 'warn';
+    return (a.mark === 'working' || a.label === '작업 중') ? 'working' : 'wait';
+  }
+  function pctTier(pct) {
+    if (pct >= 90) return { cls:'danger', label:'위험', icon:'danger' };
+    if (pct >= 70) return { cls:'warn', label:'주의', icon:'warn' };
+    return { cls:'ok', label:'보통', icon:null };
+  }
+
+  function summarizeUsage(usage, nowMs) {
+    const list = Array.isArray(usage) ? usage : [];
+    if (list.length === 0) return { tone:'ok', icon:'clock', text:'AI 사용량 확인 중' };
+    let worst = null, probs = 0, staleCount = 0, qwenBlocked = false;
+    for (const u of list) {
+      if (u.status === 'login' || u.status === 'error') probs++;
+      if (u.status === 'stale') staleCount++;
+      if (u.resource && !u.resource.running && !u.resource.canStart) qwenBlocked = true;
+      for (const l of (u.limits || [])) {
+        if (!worst || l.usedPct > worst.pct) {
+          worst = { name:u.name.replace(/\s*\(.*?\)/, ''), title:l.title, pct:l.usedPct, resetsAt:l.resetsAt, stale:u.status === 'stale', checkedAt:u.checkedAt };
+        }
+      }
+    }
+    const staleText = staleCount ? `오래된 값 ${staleCount}건` : '';
+    if (worst && worst.pct >= 70) {
+      const tier = pctTier(worst.pct);
+      const stale = worst.stale ? ` (${formatAgo(worst.checkedAt, nowMs)} 값)` : '';
+      const extra = [probs && `점검 ${probs}건`, staleText].filter(Boolean).map((text) => ` · ${text}`).join('');
+      const reset = formatUntil(worst.resetsAt, nowMs);
+      return { tone:tier.cls, icon:tier.icon, text:`${tier.label} · ${worst.name} ${worst.title} ${worst.pct}%${stale}${reset ? ` · ${reset}` : ''}${extra}` };
+    }
+    const issueText = [probs && `AI 사용량 점검 ${probs}건`, staleText].filter(Boolean).join(' · ');
+    if (issueText) return { tone:'warn', icon:'warn', text:issueText };
+    if (worst) return { tone:'ok', icon:'check', text:`AI 한도 여유 · 최대 ${worst.name} ${worst.pct}%${qwenBlocked ? ' · 로컬 모델 자원 부족' : ''}` };
+    return { tone:'ok', icon:'manual', text:'AI 사용량 정보 없음' };
+  }
+
+  const uiState = {
+    expandedTasks: new Set(),
+    usageOpen: null,
+    doneOpen: false,
+    prevLights: new Map(),
+    theme: 'auto'
+  };
+  const isUsageExpanded = () => (uiState.usageOpen !== null ? uiState.usageOpen : window.innerWidth >= 1024);
+
+  function buildMeterList(limits, name, nowMs, groupLabel) {
+    const list = el('div', 'meter-list' + (groupLabel ? ' secondary' : ''));
+    if (groupLabel) list.append(el('div', 'meter-group-label', groupLabel));
+    for (const l of limits) {
+      const pct = Math.max(0, Math.min(100, Number(l.usedPct) || 0));
+      const tier = pctTier(pct);
+      const row = el('div', 'meter-row');
+      const meta = el('div', 'meter-meta');
+      const left = el('span', 'meter-label');
+      left.append(el('span', null, l.title), el('span', 'meter-pct tier-' + tier.cls, `${pct}%`));
+      if (tier.cls !== 'ok') left.append(el('span', 'meter-pct tier-' + tier.cls, tier.label));
+      meta.append(left, el('span', 'meter-reset', formatUntil(l.resetsAt, nowMs)));
+
+      const track = el('div', 'meter-track');
+      track.setAttribute('role', 'progressbar');
+      track.setAttribute('aria-label', `${groupLabel ?? name} ${l.title} 사용량`);
+      track.setAttribute('aria-valuenow', String(pct));
+      track.setAttribute('aria-valuemin', '0');
+      track.setAttribute('aria-valuemax', '100');
+      const fill = el('div', 'meter-fill tier-' + tier.cls);
+      fill.style.width = `${pct}%`;
+      track.append(fill);
+      row.append(meta, track);
+      list.append(row);
+    }
+    return list;
+  }
+
+  function buildUsageSection(state, nowMs) {
+    const wrap = el('div', 'usage-panel');
+    const usage = Array.isArray(state.usage) ? state.usage : [];
+    const summary = summarizeUsage(usage, nowMs);
+    const open = isUsageExpanded();
+
+    const toggle = el('button', 'usage-toggle' + (summary.tone === 'danger' ? ' is-danger' : summary.tone === 'warn' ? ' is-warn' : ''));
+    toggle.type = 'button';
+    toggle.setAttribute('aria-expanded', String(open));
+    toggle.append(iconSvg(summary.icon, 16), el('span', 'usage-summary-text', summary.text));
+    const hint = el('span', 'usage-toggle-hint');
+    const ch = iconSvg('chev', 14);
+    if (open) ch.style.transform = 'rotate(180deg)';
+    hint.append(el('span', null, open ? '접기' : '사용량'), ch);
+    toggle.append(hint);
+    wrap.append(toggle);
+
+    const body = el('div', 'usage-body');
+    body.id = 'usage-body';
+    body.hidden = !open;
+    toggle.setAttribute('aria-controls', body.id);
+    toggle.addEventListener('click', () => {
+      uiState.usageOpen = body.hidden;
+      body.hidden = !uiState.usageOpen;
+      toggle.setAttribute('aria-expanded', String(uiState.usageOpen));
+      hint.firstElementChild.textContent = uiState.usageOpen ? '접기' : '사용량';
+      ch.style.transform = uiState.usageOpen ? 'rotate(180deg)' : '';
+    });
+    const hn = el('div', 'usage-head-note');
+    const checkedAt = Math.max(0, ...usage.map((u) => u.checkedAt || 0));
+    hn.append(el('span', null, 'AI 한도·로컬 자원 (참고)'));
+    if (checkedAt) hn.append(el('span', null, `최근 확인 ${formatClock(checkedAt)}`));
+    if (!usage.length) hn.append(el('span', null, '확인 중'));
+    body.append(hn);
+
+    for (const u of usage) {
+      const card = el('div', 'usage-card status-' + (u.status || 'ok'));
+      const top = el('div', 'usage-card-top');
+      top.append(el('span', 'usage-name', u.name));
+
+      let bCls = 'ok', bIco = 'check', bTxt = '정상';
+      if (u.status === 'login') { bCls = 'login'; bIco = 'lock'; bTxt = '로그인 필요'; }
+      else if (u.status === 'error') { bCls = 'error'; bIco = 'offline'; bTxt = '조회 실패'; }
+      else if (u.status === 'stale') { bCls = 'warn'; bIco = 'clock'; const a = formatAgo(u.checkedAt, nowMs); bTxt = a ? `${a} 값` : '오래된 값'; }
+      else if (u.status === 'manual') { bCls = 'manual'; bIco = 'manual'; bTxt = '수동 확인'; }
+      else if (u.resource) {
+        if (u.resource.running) { bCls = 'ok'; bIco = 'check'; bTxt = '실행 중'; }
+        else if (u.resource.canStart) { bCls = 'ok'; bIco = 'check'; bTxt = '시작 가능'; }
+        else { bCls = 'warn'; bIco = 'warn'; bTxt = '자원 부족'; }
+      } else if (u.limits && u.limits.length) {
+        const t = pctTier(Math.max(...u.limits.map((l) => l.usedPct || 0)));
+        bCls = t.cls; bIco = t.icon || 'check'; bTxt = t.cls === 'ok' ? '여유' : t.label;
+      }
+      const badge = el('span', 'status-badge ' + bCls);
+      badge.append(iconSvg(bIco, 13), el('span', null, bTxt));
+      top.append(badge);
+      card.append(top);
+
+      if (u.limits?.length) card.append(buildMeterList(u.limits, u.name, nowMs));
+      if (u.subLimits?.length) card.append(buildMeterList(u.subLimits, u.name, nowMs, 'AGY Claude/GPT'));
+
+      if (u.resource) {
+        const r = u.resource, grid = el('div', 'res-grid');
+        const hasVram = Number.isFinite(r.vramFreeGB);
+        const vShort = hasVram && !r.running && r.vramFreeGB < r.vramNeedGB;
+        const rShort = !r.running && r.ramFreeGB < r.ramNeedGB;
+        const vb = el('div', 'res-box' + (vShort ? ' shortage' : ''));
+        vb.append(el('span', 'res-k', vShort ? 'VRAM 부족' : 'VRAM 여유'), el('span', 'res-v', hasVram ? `${r.vramFreeGB} / ${r.vramNeedGB} GB` : '측정 실패'));
+        const rb = el('div', 'res-box' + (rShort ? ' shortage' : ''));
+        rb.append(el('span', 'res-k', rShort ? 'RAM 부족' : 'RAM 여유'), el('span', 'res-v', `${r.ramFreeGB} / ${r.ramNeedGB} GB`));
+        grid.append(vb, rb);
+        card.append(grid);
+      }
+
+      if (u.note) card.append(el('div', 'usage-note' + (u.status === 'login' || u.status === 'error' ? ' is-alert' : ''), u.note));
+      body.append(card);
+    }
+    wrap.append(body);
+    return wrap;
+  }
+
+  function buildTaskCard(task, nowMs, changed) {
+    const key = task.key || `${task.project}|${task.id}`;
+    const expanded = uiState.expandedTasks.has(key);
+    const card = el('article', `task-card light-${task.light}` + (changed ? ' just-changed' : ''));
+
+    const trigger = el('button', 'task-trigger');
+    trigger.type = 'button';
+    trigger.setAttribute('aria-expanded', String(expanded));
+
+    const top = el('div', 'task-top-row');
+    top.append(el('span', 'task-id', task.id));
+    if (task.project) top.append(el('span', 'proj-badge', task.project));
+    const meta = el('span', 'task-meta');
+    const mp = [];
+    if (task.session) mp.push(task.session);
+    if (task.openedAt) mp.push(`시작 ${formatAgo(task.openedAt, nowMs)}`);
+    meta.append(el('span', null, mp.join(' · ')));
+    const chev = el('span', 'expand-chev');
+    chev.append(iconSvg('chev', 15));
+    meta.append(chev);
+    top.append(meta);
+    trigger.append(top, el('h3', 'task-title', task.title || '(제목 없음)'));
+
+    const agWrap = el('div', 'agents-wrap');
+    for (const a of (task.agents || [])) {
+      const chip = el('span', 'agent-chip light-' + a.light);
+      if (a.light === 'amber' && (a.label === '멈춤?' || a.label === '막힘')) chip.classList.add('needs-attention');
+      chip.append(iconSvg(agentIconKind(a), 14), el('span', 'ag-name', a.name), el('span', 'ag-label', a.label || ''));
+      const note = formatNote(a.note, a.label);
+      const ex = [];
+      if (a.verdict) ex.push(a.verdict);
+      if (note) ex.push(note);
+      if (a.light !== 'green' && a.idleMin != null && !note) ex.push(`${a.idleMin}분째 변화 없음`);
+      if (ex.length) chip.append(el('span', 'ag-extra', '· ' + ex.join(' · ')));
+      agWrap.append(chip);
+    }
+    trigger.append(agWrap);
+
+    const detail = el('div', 'task-detail');
+    detail.hidden = !expanded;
+    const dm = el('div', 'detail-meta-list');
+    dm.append(el('span', null, `시작: ${formatClock(task.openedAt)} (${formatAgo(task.openedAt, nowMs)})`));
+    if (task.doneAt) dm.append(el('span', null, `완료: ${formatClock(task.doneAt)} (${formatAgo(task.doneAt, nowMs)})`));
+    const sp = el('span');
+    sp.append(el('span', null, '지시서: '), el('span', 'detail-path', task.source || '없음 (수동 등록)'));
+    dm.append(sp);
+    detail.append(dm);
+
+    const da = el('div', 'detail-agents');
+    for (const a of (task.agents || [])) {
+      const row = el('div', 'detail-agent-row');
+      const hd = el('div', 'detail-agent-head light-' + a.light);
+      hd.append(iconSvg(agentIconKind(a), 14), el('strong', null, a.name), el('span', null, a.label || ''));
+      if (a.verdict) hd.append(el('span', 'proj-badge', `판정: ${a.verdict}`));
+      row.append(hd);
+      const note = formatNote(a.note, a.label);
+      if (note) row.append(el('div', 'detail-agent-sub', `메모: ${note}`));
+      if (a.file) {
+        const fl = el('div', 'detail-agent-sub');
+        fl.append(el('span', null, '결과 파일: '), el('span', 'detail-path', a.file));
+        row.append(fl);
+      }
+      if (a.idleMin != null) row.append(el('div', 'detail-agent-sub', `마지막 변화: ${a.idleMin}분 전`));
+      da.append(row);
+    }
+    detail.append(da);
+
+    trigger.addEventListener('click', () => {
+      if (uiState.expandedTasks.has(key)) uiState.expandedTasks.delete(key);
+      else uiState.expandedTasks.add(key);
+      const nowOpen = uiState.expandedTasks.has(key);
+      trigger.setAttribute('aria-expanded', String(nowOpen));
+      detail.hidden = !nowOpen;
+    });
+    card.append(trigger, detail);
+    return card;
+  }
+
+  function renderLoading(connection) {
+    const conn = document.getElementById('conn-pill');
+    conn.className = `conn-pill ${connection}`;
+    conn.replaceChildren(iconSvg('clock', 13), el('span', null, connection === 'reconnecting' ? '다시 잇는 중' : '불러오는 중…'));
+    document.getElementById('conn-time').hidden = true;
+    document.getElementById('offline-banner').hidden = true;
+    document.getElementById('board-shell').classList.remove('is-offline');
+
+    const sg = el('div', 'summary-grid');
+    for (let i = 0; i < 3; i++) {
+      const b = el('div', 'kpi-btn');
+      const s1 = el('div', 'skel'); s1.style.cssText = 'width:58%;height:12px';
+      const s2 = el('div', 'skel'); s2.style.cssText = 'width:32%;height:20px;margin-top:4px';
+      b.append(s1, s2); sg.append(b);
+    }
+    document.getElementById('summary-kpis').replaceChildren(sg);
+
+    const up = el('div', 'skel-card');
+    const u1 = el('div', 'skel'); u1.style.cssText = 'width:80%;height:15px';
+    const u2 = el('div', 'skel'); u2.style.cssText = 'width:50%;height:12px';
+    up.append(u1, u2);
+    document.getElementById('area-usage').replaceChildren(up);
+
+    const tasks = document.getElementById('area-tasks');
+    tasks.replaceChildren();
+    for (let i = 0; i < 3; i++) {
+      const c = el('div', 'skel-card');
+      const l1 = el('div', 'skel'); l1.style.cssText = 'width:38%;height:14px';
+      const l2 = el('div', 'skel'); l2.style.cssText = 'width:88%;height:18px';
+      const l3 = el('div', 'skel'); l3.style.cssText = 'width:64%;height:26px';
+      c.append(l1, l2, l3); tasks.append(c);
+    }
+    document.title = connection === 'reconnecting' ? '다시 잇는 중 — AI 진행판' : '불러오는 중 — AI 진행판';
+  }
+
+  function render(state, connection) {
+    if (!state) { renderLoading(connection); return; }
+    const nowMs = Date.now();
+
+    const conn = document.getElementById('conn-pill');
+    const banner = document.getElementById('offline-banner');
+    const bInner = document.getElementById('offline-banner-inner');
+    const shell = document.getElementById('board-shell');
+    const time = document.getElementById('conn-time');
+    const updated = state.at ? `${shortDate.format(state.at)} ${formatClock(state.at)}` : '';
+    time.textContent = updated ? `마지막 갱신 ${updated}` : '';
+    time.hidden = !updated;
+
+    conn.className = 'conn-pill ' + connection;
+    if (connection === 'disconnected') {
+      conn.replaceChildren(iconSvg('offline', 13), el('span', null, '연결 끊김'));
+      bInner.replaceChildren(iconSvg('offline', 15), el('span', null, '서버와 연결이 끊겼습니다. 아래는 마지막으로 받은 정보입니다.'));
+      banner.hidden = false; shell.classList.add('is-offline');
+    } else if (connection === 'reconnecting') {
+      conn.replaceChildren(iconSvg('clock', 13), el('span', null, '다시 잇는 중'));
+      banner.hidden = true; shell.classList.add('is-offline');
+    } else {
+      conn.replaceChildren(iconSvg('check', 13), el('span', null, '실시간'));
+      banner.hidden = true; shell.classList.remove('is-offline');
+    }
+
+    const ready = [], amber = [], red = [], done = [], projNames = [];
+    const nextLights = new Map();
+    for (const p of (state.projects || [])) {
+      projNames.push(p.name);
+      for (const raw of (p.tasks || [])) {
+        const t = Object.assign({ project:p.name }, raw);
+        nextLights.set(t.key || `${p.name}|${t.id}`, t.light);
+        if (t.old) done.push(t);
+        else if (t.light === 'green') ready.push(t);
+        else if (t.light === 'amber') amber.push(t);
+        else red.push(t);
+      }
+    }
+    const active = amber.concat(red);
+    const hasPrev = uiState.prevLights.size > 0;
+    const isChanged = (t) => {
+      if (!hasPrev) return false;
+      const oldL = uiState.prevLights.get(t.key || `${t.project}|${t.id}`);
+      return oldL !== undefined && oldL !== t.light;
+    };
+
+    const sg = el('div', 'summary-grid');
+    const makeKpi = (lbl, cnt, ico, tone, target) => {
+      const b = el('button', `kpi-btn is-${tone}` + (cnt > 0 ? ' has-items' : ''));
+      b.type = 'button';
+      const tp = el('span', 'kpi-top');
+      tp.append(iconSvg(ico, 14), el('span', null, lbl));
+      b.append(tp, el('span', 'kpi-num', String(cnt)));
+      b.addEventListener('click', () => {
+        const elT = document.getElementById(target);
+        if (elT) elT.scrollIntoView({ block:'start' });
+      });
+      return b;
+    };
+    sg.append(
+      makeKpi('조율 차례', ready.length, 'check', 'green', 'sec-ready'),
+      makeKpi('멈춤·막힘', amber.length, 'warn', 'amber', 'sec-active'),
+      makeKpi('진행·대기', red.length, 'wait', 'red', 'sec-active')
+    );
+    document.getElementById('summary-kpis').replaceChildren(sg);
+    const quotaHandoff = document.getElementById('quota-handoff');
+    for (const line of quotaHandoff.children) {
+      const text = state.quotaHandoff?.[line.dataset.field] ?? '';
+      if (line.textContent !== text) line.textContent = text;
+      line.hidden = !text;
+    }
+    quotaHandoff.hidden = !state.quotaHandoff;
+    quotaHandoff.classList.toggle('has-message', Boolean(state.quotaHandoff?.message));
+    document.getElementById('area-usage').replaceChildren(buildUsageSection(state, nowMs));
+
+    const tasksEl = document.getElementById('area-tasks');
+    tasksEl.replaceChildren();
+    if (ready.length === 0 && active.length === 0) {
+      const empty = el('section', 'empty-card'); empty.id = 'sec-ready';
+      const ic = el('div', 'empty-icon'); ic.append(iconSvg('check', 22));
+      empty.append(ic, el('h2', 'empty-title', '진행 중인 일이 없습니다'), el('p', 'empty-desc', '지금 조율할 작업이나 기다리는 담당이 없습니다. 새 지시서를 보내면 여기에 바로 올라옵니다.'));
+      if (projNames.length) {
+        const ep = el('div', 'empty-projs');
+        for (const n of projNames) ep.append(el('span', 'proj-badge', `감시 중: ${n}`));
+        empty.append(ep);
+      }
+      tasksEl.append(empty);
+    } else {
+      if (ready.length > 0) {
+        const sec = el('section', 'section-block'); sec.id = 'sec-ready';
+        const hd = el('div', 'section-head is-ready');
+        const h2 = el('h2', 'section-title'); h2.append(iconSvg('check', 16), el('span', null, '지금 내 차례'));
+        hd.append(h2, el('span', 'section-count', `${ready.length}건`));
+        sec.append(hd);
+        for (const t of ready) sec.append(buildTaskCard(t, nowMs, isChanged(t)));
+        tasksEl.append(sec);
+      }
+      if (active.length > 0) {
+        const sec = el('section', 'section-block'); sec.id = 'sec-active';
+        const hd = el('div', 'section-head');
+        const h2 = el('h2', 'section-title'); h2.append(iconSvg(amber.length ? 'warn' : 'working', 16), el('span', null, '진행 중'));
+        hd.append(h2, el('span', 'section-count', `${active.length}건`));
+        sec.append(hd);
+        for (const t of active) sec.append(buildTaskCard(t, nowMs, isChanged(t)));
+        tasksEl.append(sec);
+      }
+    }
+
+    if (done.length > 0) {
+      const ds = el('section', 'done-section'); ds.id = 'sec-done';
+      const btn = el('button', 'done-toggle'); btn.type = 'button';
+      btn.setAttribute('aria-expanded', String(uiState.doneOpen));
+      btn.append(el('span', null, `끝난 일 (${done.length}건)`));
+      const ch = iconSvg('chev', 15); if (uiState.doneOpen) ch.style.transform = 'rotate(180deg)';
+      btn.append(ch);
+      const list = el('div', 'done-list'); list.hidden = !uiState.doneOpen;
+      for (const t of done) list.append(buildTaskCard(t, nowMs, false));
+      btn.addEventListener('click', () => {
+        uiState.doneOpen = !uiState.doneOpen;
+        btn.setAttribute('aria-expanded', String(uiState.doneOpen));
+        list.hidden = !uiState.doneOpen;
+        ch.style.transform = uiState.doneOpen ? 'rotate(180deg)' : '';
+      });
+      ds.append(btn, list); tasksEl.append(ds);
+    }
+
+    uiState.prevLights = nextLights;
+    const pref = connection === 'disconnected' ? '[끊김] ' : ready.length ? `[차례 ${ready.length}] ` : amber.length ? `[주의 ${amber.length}] ` : '';
+    document.title = `${pref}AI 진행판`;
+  }
+
+  function updateThemeButton() {
+    const btn = document.getElementById('theme-btn');
+    const isDark = uiState.theme === 'dark' || (uiState.theme === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    const lbl = uiState.theme === 'auto' ? '자동' : uiState.theme === 'dark' ? '다크' : '라이트';
+    btn.replaceChildren(iconSvg(isDark ? 'moon' : 'sun', 15), el('span', 'theme-lbl', lbl));
+    btn.title = `테마: ${lbl} (누르면 전환)`;
+  }
+  function applyTheme(mode) {
+    uiState.theme = mode;
+    if (mode === 'auto') document.documentElement.removeAttribute('data-theme');
+    else document.documentElement.setAttribute('data-theme', mode);
+    updateThemeButton();
+  }
+  document.getElementById('theme-btn').addEventListener('click', () => {
+    applyTheme(uiState.theme === 'auto' ? 'light' : uiState.theme === 'light' ? 'dark' : 'auto');
+    try { localStorage.setItem('ai-board-theme', uiState.theme); } catch { /* 저장할 수 없어도 현재 화면은 바뀐다 */ }
+  });
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', updateThemeButton);
+  let savedTheme;
+  try { savedTheme = localStorage.getItem('ai-board-theme'); } catch { /* 기본 테마로 표시 */ }
+  applyTheme(savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : 'auto');
+
+  const pagePath = location.pathname.replace(/\/index\.html$/, '/');
+  const base = pagePath.endsWith('/') ? pagePath : pagePath + '/';
+  let last = null;
+  let connection = 'loading';
+  const firstRetry = 5000;
+  let retryDelay = firstRetry;
+  const refresh = () => render(last, connection);
+
+  function connect() {
+    const events = new EventSource(base + 'events');
+    events.onopen = () => {
+      if (connection !== 'disconnected') return;
+      connection = 'reconnecting';
+      refresh();
+    };
+    events.onmessage = ({ data }) => {
+      let state;
+      try { state = JSON.parse(data); } catch { return; }
+      if (!Array.isArray(state?.projects)) return;
+      retryDelay = firstRetry;
+      last = state;
+      connection = 'live';
+      refresh();
+    };
+    events.onerror = () => {
+      connection = last ? 'disconnected' : 'reconnecting';
+      refresh();
+      if (events.readyState === EventSource.CLOSED) {
+        events.close();
+        setTimeout(connect, retryDelay);
+        retryDelay = Math.min(retryDelay * 2, 30_000);
+      }
+    };
+  }
+
+  refresh();
+  connect();
+  setInterval(refresh, 60_000);
+
+})();
+</script>
+<script>
+// Floating nav (← → ⌂ collapse). When served behind a reverse proxy under /board/, home is the proxy root (/); when opened directly, / is the board itself so the home button is hidden.
+/* board-nav:begin v1 — floating nav (← back · → forward · ⌂ home · collapse). Reusable on other pages.
+   DOM API + CSSOM(el.style) 만 쓴다 — HTML 문자열 주입·인라인 style 속성·<style> 삽입 없음 → 어떤 CSP 에도 걸리지 않는다.
+   opts: { win, doc, home: '/'|null(숨김), bottom: 기본 아래 여백 px, collapseBelow: 이 폭 미만이면 처음엔 접힘 }
+   돌려주는 값: 정리 함수 (이벤트·감시자 해제 + 요소 제거). 모든 콜백은 try/catch 로 격리. */
+function mountBoardNav(opts) {
+  const o = opts || {};
+  const win = o.win || window;
+  const doc = o.doc || win.document;
+  const KEY = 'board-nav-pos-v1', NS = 'http://www.w3.org/2000/svg';
+  const P = {
+    back: 'M15 5l-7 7 7 7', forward: 'M9 5l7 7-7 7', home: 'M4 11.5 12 4.5l8 7M6.5 9.8V19.5h4v-5h3v5h4V9.8',
+    collapse: 'M6.5 12h11', expand: 'M5 7h14M5 12h14M5 17h14'
+  };
+  const LIGHT = { bg: 'rgba(255,255,255,0.78)', ink: '#1d232a', line: 'rgba(20,30,40,0.14)', hover: 'rgba(20,30,40,0.08)',
+    accent: '#2b6cdf', shadow: '0 2px 6px rgba(0,0,0,0.08), 0 10px 28px rgba(0,0,0,0.16)' };
+  const DARK = { bg: 'rgba(30,34,40,0.80)', ink: '#eef1f4', line: 'rgba(255,255,255,0.16)', hover: 'rgba(255,255,255,0.12)',
+    accent: '#7aa7ff', shadow: '0 2px 6px rgba(0,0,0,0.40), 0 10px 28px rgba(0,0,0,0.45)' };
+  const cleanups = [];
+  const guard = fn => function () { try { return fn.apply(this, arguments); } catch (_) { return undefined; } };
+  const on = (target, type, fn, opt) => {
+    if (!target || typeof target.addEventListener !== 'function') return;
+    const h = guard(fn);
+    target.addEventListener(type, h, opt);
+    cleanups.push(() => target.removeEventListener(type, h, opt));
+  };
+  const media = q => { try { return typeof win.matchMedia === 'function' ? win.matchMedia(q) : null; } catch (_) { return null; } };
+  const reduceMq = media('(prefers-reduced-motion: reduce)');
+  const darkMq = media('(prefers-color-scheme: dark)');
+
+  const prev = doc.getElementById('board-nav');
+  if (prev && prev.parentNode) prev.parentNode.removeChild(prev);
+
+  const state = { collapsed: null, right: null, bottom: null };
+  try {
+    const s = JSON.parse(win.localStorage.getItem(KEY) || 'null');
+    if (s && typeof s === 'object') {
+      if (typeof s.collapsed === 'boolean') state.collapsed = s.collapsed;
+      if (Number.isFinite(s.right) && Number.isFinite(s.bottom)) { state.right = s.right; state.bottom = s.bottom; }
+    }
+  } catch (_) { /* 저장값이 없거나 깨졌으면 기본값 */ }
+  if (state.collapsed === null) state.collapsed = !!(o.collapseBelow && (win.innerWidth || 0) < o.collapseBelow);
+  const save = () => { try { win.localStorage.setItem(KEY, JSON.stringify(state)); } catch (_) { /* 저장 못 해도 화면은 그대로 */ } };
+
+  function isDark() {
+    const roots = [doc.documentElement, doc.body].filter(Boolean);
+    for (const r of roots) {
+      const t = r.getAttribute && r.getAttribute('data-theme');
+      if (t === 'dark') return true;
+      if (t === 'light') return false;
+      const cls = r.classList;
+      if (cls && cls.contains('dark')) return true;
+      if (cls && cls.contains('light')) return false;
+    }
+    return !!(darkMq && darkMq.matches);
+  }
+  function icon(d) {
+    const s = doc.createElementNS(NS, 'svg');
+    for (const [k, v] of [['viewBox', '0 0 24 24'], ['width', '18'], ['height', '18'], ['fill', 'none'], ['stroke', 'currentColor'],
+      ['stroke-width', '2'], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round'], ['aria-hidden', 'true'], ['focusable', 'false']]) s.setAttribute(k, v);
+    const p = doc.createElementNS(NS, 'path');
+    p.setAttribute('d', d);
+    s.appendChild(p);
+    return s;
+  }
+
+  const nav = doc.createElement('nav');
+  nav.id = 'board-nav';
+  nav.setAttribute('aria-label', '빠른 이동');
+  nav.setAttribute('data-board-nav', 'v1');
+  const buttons = [], look = new Map();
+  function button(name, label, path, act) {
+    const b = doc.createElement('button');
+    b.type = 'button';
+    b.setAttribute('data-nav', name);
+    b.setAttribute('aria-label', label);
+    b.title = label;
+    b.appendChild(icon(path));
+    look.set(b, { hover: false, focus: false });
+    on(b, 'click', e => { if (b.disabled) return; act(e); });
+    on(b, 'pointerenter', () => { look.get(b).hover = true; paintButton(b); });
+    on(b, 'pointerleave', () => { look.get(b).hover = false; paintButton(b); });
+    on(b, 'focus', () => {
+      let visible = true;
+      try { visible = b.matches(':focus-visible'); } catch (_) { /* 오래된 엔진이면 항상 표시 */ }
+      look.get(b).focus = visible; paintButton(b);
+    });
+    on(b, 'blur', () => { look.get(b).focus = false; paintButton(b); });
+    buttons.push(b);
+    nav.appendChild(b);
+    return b;
+  }
+  const back = button('back', '뒤로 가기', P.back, () => win.history.back());
+  const forward = button('forward', '앞으로 가기', P.forward, () => win.history.forward());
+  const home = button('home', '홈 (진입 화면)', P.home, () => { if (o.home) win.location.assign(o.home); });
+  const toggle = button('toggle', '내비게이션 접기', P.collapse, () => { state.collapsed = !state.collapsed; apply(); save(); });
+  if (!o.home) { home.hidden = true; home.disabled = true; }
+  else if (win.location && win.location.pathname === o.home) home.setAttribute('aria-current', 'page');
+
+  function palette() { return isDark() ? DARK : LIGHT; }
+  function paintButton(b) {
+    const c = palette(), s = look.get(b) || {};
+    const current = b.getAttribute('aria-current') === 'page';
+    Object.assign(b.style, {
+      boxSizing: 'border-box', width: '36px', height: '36px', minWidth: '36px', minHeight: '36px', padding: '0', margin: '0',
+      border: '0', borderRadius: '50%', display: b.hidden ? 'none' : 'grid', placeItems: 'center', lineHeight: '0', font: 'inherit',
+      color: current ? c.accent : 'inherit', background: s.hover && !b.disabled ? c.hover : current ? c.hover : 'transparent',
+      outline: s.focus ? '2px solid ' + c.accent : 'none', outlineOffset: '1px', boxShadow: 'none', textDecoration: 'none',
+      cursor: b.disabled ? 'default' : 'pointer', opacity: b.disabled ? '0.38' : '1', touchAction: 'none',
+      transition: reduceMq && reduceMq.matches ? 'none' : 'background-color .15s ease, opacity .15s ease'
+    });
+  }
+  function paint() {
+    const c = palette();
+    Object.assign(nav.style, {
+      position: 'fixed', zIndex: '2147483000', display: 'flex', alignItems: 'center', gap: '2px', padding: '4px', margin: '0',
+      boxSizing: 'border-box', borderRadius: '999px', background: c.bg, color: c.ink, border: '1px solid ' + c.line,
+      boxShadow: c.shadow, backdropFilter: 'blur(14px) saturate(1.4)', webkitBackdropFilter: 'blur(14px) saturate(1.4)',
+      touchAction: 'none', userSelect: 'none', webkitUserSelect: 'none', font: '14px/1 system-ui, sans-serif',
+      colorScheme: isDark() ? 'dark' : 'light', left: 'auto', top: 'auto'
+    });
+    for (const b of buttons) paintButton(b);
+  }
+  function place() {
+    const vw = win.innerWidth || 0, vh = win.innerHeight || 0;
+    if (state.right === null || state.bottom === null || !vw || !vh) {
+      nav.style.right = '16px';
+      nav.style.bottom = 'calc(' + (Number.isFinite(o.bottom) ? o.bottom : 18) + 'px + env(safe-area-inset-bottom, 0px))';
+      return;
+    }
+    const w = nav.offsetWidth || 44, h = nav.offsetHeight || 44;
+    const r = Math.min(Math.max(4, state.right), Math.max(4, vw - w - 4));
+    const b = Math.min(Math.max(4, state.bottom), Math.max(4, vh - h - 4));
+    nav.style.right = r + 'px';
+    nav.style.bottom = b + 'px';
+  }
+  function syncHistory() {
+    const api = win.navigation;
+    if (api && typeof api.canGoBack === 'boolean') {
+      back.disabled = !api.canGoBack;
+      forward.disabled = !api.canGoForward;
+    }
+  }
+  function apply() {
+    back.hidden = forward.hidden = state.collapsed;
+    home.hidden = state.collapsed || !o.home;
+    const label = state.collapsed ? '내비게이션 펼치기' : '내비게이션 접기';
+    toggle.setAttribute('aria-label', label);
+    toggle.title = label;
+    toggle.setAttribute('aria-expanded', String(!state.collapsed));
+    toggle.replaceChildren(icon(state.collapsed ? P.expand : P.collapse));
+    nav.setAttribute('data-collapsed', String(state.collapsed));
+    syncHistory();
+    paint();
+    place();
+  }
+
+  // 끌어서 옮기기: 6px 넘게 움직이면 끌기로 보고 그 뒤 클릭 한 번은 무시한다.
+  let drag = null, swallowClick = false;
+  on(nav, 'pointerdown', e => {
+    if (e.button !== undefined && e.button !== 0) return;
+    const r = nav.getBoundingClientRect();
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, right: (win.innerWidth || 0) - r.right, bottom: (win.innerHeight || 0) - r.bottom, moved: false };
+  });
+  on(nav, 'pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+    if (!drag.moved) {
+      drag.moved = true;
+      try { nav.setPointerCapture(e.pointerId); } catch (_) { /* 캡처 못 해도 끌기는 된다 */ }
+    }
+    state.right = drag.right - dx;
+    state.bottom = drag.bottom - dy;
+    place();
+  });
+  const endDrag = e => {
+    if (!drag || (e && e.pointerId !== drag.id)) return;
+    if (drag.moved) { swallowClick = true; save(); win.setTimeout(() => { swallowClick = false; }, 0); }
+    drag = null;
+  };
+  on(nav, 'pointerup', endDrag);
+  on(nav, 'pointercancel', endDrag);
+  on(nav, 'click', e => { if (swallowClick) { swallowClick = false; e.preventDefault(); e.stopPropagation(); } }, true);
+  on(win, 'resize', place);
+  on(darkMq, 'change', paint);
+  on(reduceMq, 'change', paint);
+  if (win.navigation) { on(win.navigation, 'currententrychange', () => { syncHistory(); paint(); }); }
+  if (typeof win.MutationObserver === 'function') {
+    try {
+      const mo = new win.MutationObserver(guard(paint));
+      for (const r of [doc.documentElement, doc.body].filter(Boolean)) mo.observe(r, { attributes: true, attributeFilter: ['data-theme', 'class'] });
+      cleanups.push(() => mo.disconnect());
+    } catch (_) { /* 감시 못 해도 기본 테마로 보인다 */ }
+  }
+
+  apply();
+  (o.parent || doc.body).appendChild(nav);
+  place();
+  let disposed = false;
+  return function disposeBoardNav() {
+    if (disposed) return;
+    disposed = true;
+    for (const f of cleanups.splice(0)) { try { f(); } catch (_) { /* 계속 정리 */ } }
+    try { if (nav.parentNode) nav.parentNode.removeChild(nav); } catch (_) { /* 이미 빠졌음 */ }
+  };
+}
+/* board-nav:end */
+try { mountBoardNav({ win: window, home: location.pathname.startsWith("/board") ? "/" : null }); } catch (_) { /* 내비가 없어도 진행판은 동작 */ }
+</script>
+</body>
+</html>

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 사용 기록 · AI Board</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f8;color:#192c3e;font:14px/1.6 "Segoe UI","Malgun Gothic",sans-serif;font-variant-numeric:tabular-nums;word-break:keep-all}
+main,header>div{width:min(1120px,93%);margin:auto}header{background:#152a3d;color:white}header>div,.line,nav,.key{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header>div{height:58px}header a{color:#cde2ec;text-decoration:none}header strong{color:#87ebd5;font-size:19px;letter-spacing:.5px}.right{margin-left:auto}
+h1,h2,p{margin:0}h1{font-size:29px;letter-spacing:-1.4px}h2{font-size:17px}main{padding:28px 0 50px}.sub,small,p,th{color:#577083;font-weight:400}small,th{font-size:12px}nav{margin:22px 0 16px;gap:4px;border-bottom:1px solid #d6dfe5}
+button,select{font:inherit;color:inherit;cursor:pointer;background:white;border:1px solid #ccd9df;border-radius:8px;padding:7px 12px}
+button:hover,select:hover{background:#e4f5f2}nav button{border:0;border-bottom:3px solid transparent;background:none;border-radius:4px 4px 0 0;font-weight:600;padding:10px 17px}
+[aria-selected=true]{border-color:#008575;color:#007461}#live{font-size:12px;color:#9ce4d0}#live.bad{color:#ffbaaa}
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:16px}
+section,article{background:white;border:1px solid #dee6ea;border-radius:13px;padding:19px 22px;box-shadow:0 2px 3px #20374a04;min-width:0}
+article strong{display:block;font-size:clamp(19px,2.3vw,30px);letter-spacing:-.6px;margin:4px 0;color:#183449;overflow-wrap:anywhere}
+article:first-child{background:#153547;color:#d8fff9}article:first-child strong{color:#89ebd0}article:first-child small{color:#c0d3db}
+section{margin-top:16px}.chart{display:flex;gap:5px;align-items:end;margin:12px 0;overflow:auto;background:repeating-linear-gradient(to top,transparent,transparent 44px,#eaf0f3 44px,#eaf0f3 45px);padding:0 4px}
+.bar{flex:1;min-width:52px;text-align:center;font-size:11px;white-space:nowrap;color:#4a687b}.plot{height:158px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
+.plot i{width:68%;max-width:98px;display:block}.out{background:#5477cd;border-radius:4px 4px 0 0}.in{background:#19a68f}.key{font-size:12px}.key i{padding:0 5px;margin-right:4px;border-radius:3px}
+.scroll{overflow:auto;max-height:430px;margin:10px -8px 0}table{width:100%;border-collapse:collapse;text-align:right;white-space:nowrap;font-size:13px}
+th,td{padding:10px 9px;border-bottom:1px solid #edf1f3}th{background:#f6f9fa;position:sticky;top:0}th:first-child,td:first-child,td:nth-child(2),th:nth-child(2){text-align:left}tbody tr:hover{background:#f3fbf9}
+#note{margin:10px 0;font-size:13px}#error{color:#aa312b}a{color:#007765}details{margin-top:16px}summary{cursor:pointer;font-weight:600}code{display:block;overflow:auto;white-space:pre;background:#edf3f5;padding:10px;margin-top:8px} [hidden]{display:none!important}
+@media(max-width:760px){.cards{grid-template-columns:1fr 1fr;gap:8px}article,section{padding:13px}main{padding-top:16px}.line{gap:8px}h1{font-size:24px}nav button{padding:9px 10px}select{max-width:100%;padding:6px}header>div{gap:8px}header strong{font-size:16px}.bar{min-width:44px}}
+</style>
+<header><div><strong>AI Board</strong><a href="/">← 진행판</a><span id="live" class="right" role="status">불러오는 중</span></div></header>
+<main>
+<div class="line"><h1>AI 사용 기록</h1><span class="sub">한국 시간 · 로컬 저장</span><button class="right" id="reload">새로고침</button></div>
+<nav role="tablist"><button role="tab" data-tab="local" aria-selected="true">로컬 모델</button><button role="tab" data-tab="cli">CLI 실행</button><button role="tab" data-tab="quota">한도 변화</button></nav>
+<div class="line"><select aria-label="모델과 포트" id="model"></select><select aria-label="표시 기간" id="range"><option value="1">오늘</option><option value="7">최근 7일</option><option value="30">최근 30일</option><option value="0" selected>전체 기간</option></select>
+<select id="unit" aria-label="집계 단위"><option value="day">일별</option><option value="week">주별</option><option value="month">월별</option></select></div>
+<p id="note"></p><p role="alert" id="error"></p>
+<!-- live-models -->
+<div id="data"><div class="cards" id="cards"></div>
+<section><div class="line"><h2>토큰 추이</h2><div class="key right"><span><i class="in"></i>입력</span><span><i class="out"></i>출력</span></div></div>
+<div class="chart" id="chart"></div><small id="caption"></small></section>
+<section><h2>기간별 합계</h2><div class="scroll" id="summary"></div></section></div>
+<section><div class="line"><h2 id="title">최근 기록</h2><small id="hint" class="right"></small></div><div class="scroll" id="rows"></div></section>
+<details id="guide" hidden><summary>CLI 기록 연결 방법</summary><p>프로젝트 루트에서 한 작업의 공식 JSON 출력 뒤에 아래와 같이 연결합니다. 원래 출력은 터미널로 통과하며 숫자만 기록합니다. 기존 세션이나 일반 텍스트 호출은 자동 수집하지 않습니다. agy는 새 단발 세션에서만 사용하세요.</p>
+<code>agy -p "작업" --output-format json | node meter.mjs agy
+claude -p "작업" --output-format json | node meter.mjs claude
+codex exec --json "작업" | node meter.mjs codex
+omp -p --mode json "작업" | node meter.mjs omp</code>
+<p>로컬 모델을 호출한 작업은 두 화면에 나타날 수 있어 합산하지 않습니다. 기록기에서 반환하는 종료 코드는 원본 CLI의 성공 여부를 보장하지 않습니다.</p></details>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), fmt=n=>Number(n).toLocaleString('ko-KR');
+const MODELS=/*BOARD_MODELS*/[];
+const label={ ...Object.fromEntries(MODELS.map(m=>[m.id,m.label])),agy:'agy',claude:'Claude',codex:'Codex',omp:'omp' };
+const day=t=>new Date(t+32400000).toISOString().slice(0,10);
+const when=t=>new Date(t+32400000).toISOString().slice(0,19).replace('T',' ');
+const key=r=>r.source+(r.port?' · '+r.port:'');
+const name=r=>(label[r.source]||'기타')+(r.port?' · '+r.port:'');
+function el(tag,s){const x=document.createElement(tag); if(s!=null)x.textContent=s;return x}
+function table(id,head,rows) {
+  const box=$(id), scroll=box.scrollTop, t=el('table'), h=t.createTHead().insertRow(),body=t.createTBody();
+  head.forEach(v=>h.append(el('th',v)));
+  for(const row of rows){const tr=body.insertRow();for(const v of row)tr.append(el('td',v))}
+  box.replaceChildren(rows.length?t:el('p','선택한 기간에 수집된 기록이 없습니다.'));box.scrollTop=scroll;
+}
+let tab='local', cache, initial=new URLSearchParams(location.search).get('port'), busy=false;
+function period(d){
+ if($('unit').value==='month') return d.slice(0,7);
+ if($('unit').value==='week'){const dt=new Date(d+'T00:00:00Z');dt.setUTCDate(dt.getUTCDate()-(dt.getUTCDay()+6)%7);return dt.toISOString().slice(0,10)+' 주'}
+ return d;
+}
+function render(){
+ if(!cache)return;
+ const q=tab==='quota', c=tab==='cli';
+ document.getElementById('engine-live')?.toggleAttribute('hidden',q||c);
+ $('guide').hidden=!c; $('data').hidden=q; $('unit').hidden=q;
+ const src=cache.aggregate.filter(r=>c?!r.port:r.port);
+ const opts=new Map([['',q?'전체 서비스':c?'전체 CLI':'모든 모델 · 포트']]);
+ if(q||c){for(const id of q?['claude','codex','omp','agy']:['agy','claude','codex','omp'])opts.set(id,label[id])}
+ else{for(const r of [...src,...MODELS.map(m=>({source:m.id,port:m.port}))])opts.set(key(r),name(r))}
+ const select=$('model'), pick=initial?[...opts.keys()].find(k=>k.endsWith(' · '+initial)):select.value;
+ initial=null;
+ if(select.dataset.keys!==JSON.stringify([...opts.keys()])){
+   select.replaceChildren(...[...opts].map(([k,v])=>new Option(v,k)));select.dataset.keys=JSON.stringify([...opts.keys()]);
+ }
+ select.value=opts.has(pick)?pick:'';
+ document.dispatchEvent(new Event('board-model-filter'));
+ const days=+$('range').value, min=days?day(cache.now-(days-1)*86400000):'';
+ const matches=r=>(!select.value||key(r)===select.value)&&(r.day||day(r.ts))>=min;
+ $('error').textContent=cache.issues?'읽지 못한 누적 파일 '+cache.issues+'개 · 기존 기록은 유지됩니다.':'';
+ if(q){
+   $('note').textContent='진행판의 기존 조회 결과입니다. 초기화되는 한도 비율이며 실제 토큰 수와 다릅니다.';
+   $('title').textContent='한도 사용률';$('hint').textContent='최근 1,200개 관측값 기준';
+   table('rows',['조회 시각','서비스','한도','사용률'],cache.quotas.filter(matches).map(r=>[when(r.ts),name(r),r.window,r.pct+'%']));return;
+ }
+ $('note').textContent=c?'기록기를 연결한 실행만 집계합니다. 토큰 미제공은 — 로 표시합니다.':'입력에 재사용 토큰이 포함됩니다. 여러 요청이 모이면 마지막 저장 시각에 묶어 기록합니다.';
+ const all=src.filter(matches), groups=new Map(), total={n:0,input:0,output:0,reused:0,missing:0};
+ for(const r of all){const p=period(r.day), k=p+'|'+key(r);
+   if(!groups.has(k))groups.set(k,{p,name:name(r),n:0,input:0,output:0,reused:0,missing:0});
+   for(const f in total){total[f]+=r[f];groups.get(k)[f]+=r[f]}
+ }
+ const has=total.n>total.missing;
+ const entries=[['총 토큰',has?fmt(total.input+total.output):'—',total.missing?'미제공 '+fmt(total.missing)+'건 제외':'입력 + 출력'],[c?'기록 건수':'요청 수',fmt(total.n),'선택 기간 합계'],['입력 토큰',has?fmt(total.input):'—','재사용 '+(has?fmt(total.reused):'—')],['출력 토큰',has?fmt(total.output):'—','재사용률 '+(total.input?(total.reused*100/total.input).toFixed(1)+'%':'—')]];
+ $('cards').replaceChildren(...entries.map(([t,v,s])=>{const a=el('article');a.append(el('div',t),el('strong',v),el('small',s));return a}));
+ const sorted=[...groups.values()].sort((a,b)=>b.p.localeCompare(a.p));
+ const values=r=>r.n===r.missing?['—','—','—']: [fmt(r.input),fmt(r.output),fmt(r.reused)];
+ table('summary',['기간','출처','건수','입력','출력','재사용'],sorted.map(r=>[r.p,r.name,fmt(r.n),...values(r)]));
+ const sums=new Map();
+ for(const r of sorted){if(r.n===r.missing)continue;const x=sums.get(r.p)||[0,0];x[0]+=r.input;x[1]+=r.output;sums.set(r.p,x)}
+ const bars=[...sums].slice(0,14).reverse(),max=Math.max(1,...bars.map(([,x])=>x[0]+x[1]));
+ $('chart').replaceChildren(...bars.map(([p,[i,o]])=>{const b=el('div'),plot=el('div');b.className='bar';plot.className='plot';b.title=p+' · 입력 '+fmt(i)+' · 출력 '+fmt(o);
+ plot.append(el('span',fmt(i+o)));for(const [v,cl] of [[o,'out'],[i,'in']]){const a=el('i');a.className=cl;a.style.height=(v/max*128)+'px';plot.append(a)}
+ b.append(plot,el('span',p.length===7?p:p.slice(5)));return b}));
+ $('caption').textContent=bars.length?'기록이 있는 최근 14개 구간까지 표시 · 주별 집계는 월요일 시작':'표시할 토큰 기록이 없습니다.';
+ $('title').textContent=c?'CLI 기록':'최근 요청';$('hint').textContent='탭별 최근 500개 기록에서 선택';
+ const kinds={local:'집계',import:'이전 기동',batch:'묶음',reset:'초기화 후',cli:'토큰 제공',count:'건수만',test:'검증',test_error:'검증 · 응답 오류'};
+ table('rows',['시각','출처','구분','건수','입력','출력','재사용',...(c?[]:['생성 tok/s'])],cache.latest.filter(r=>(c?!r.port:r.port)&&matches(r)).map(r=>[when(r.ts),name(r),kinds[r.kind],fmt(r.n),...values({...r,missing:r.kind==='count'?r.n:0}),...(c?[]:[r.ms?(r.output*1000/r.ms).toFixed(1):'—'])]));
+}
+async function refresh(){
+ if(busy)return;busy=true;
+ try{const r=await fetch('/api/usage',{cache:'no-store',signal:AbortSignal.timeout(4500)});if(!r.ok)throw Error();
+ cache=await r.json();render();$('live').className='right';$('live').textContent='● '+when(cache.now).slice(11)+' 갱신';}
+ catch{$('live').className='right bad';$('live').textContent='갱신 실패 · 이전 값 유지'}
+ finally{busy=false}
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;document.querySelectorAll('nav button').forEach(x=>x.setAttribute('aria-selected',String(x===b)));$('model').value='';render()});
+for(const id of ['model','range','unit'])$(id).onchange=render;
+$('reload').onclick=refresh;refresh();setInterval(()=>{if(!document.hidden)refresh()},7000);
+</script></html>

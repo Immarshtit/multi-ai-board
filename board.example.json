@@ -1,0 +1,23 @@
+{
+  "port": 8790,
+  "stallMinutes": 90,
+  "autoScanDays": 7,
+  "doneHideHours": 24,
+  "usageMinutes": 15,
+  "handoffPct": 90,
+  "usageAlertPct": null,
+  "stateDir": "logs/board",
+  "webhookEnv": ["BOARD_WEBHOOK_URL", "DISCORD_WEBHOOK_URL"],
+  "webhookFile": null,
+  "denyNames": [],
+  "agents": ["Claude", "Codex", "Gemini", "DeepSeek", "Qwen"],
+  "projects": [
+    {
+      "name": "example",
+      "root": "example",
+      "session": "example main",
+      "autoScan": "handoff/directives",
+      "outDirs": ["handoff/reports"]
+    }
+  ]
+}

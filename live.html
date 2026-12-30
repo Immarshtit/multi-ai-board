@@ -1,0 +1,90 @@
+<style>
+#engine-live{margin:14px 0 0;border:1px solid var(--line,#dbe5ea);background:var(--paper,#fff);color:var(--ink,#19374c);border-radius:13px;padding:14px 17px;font-size:13px;font-variant-numeric:tabular-nums}
+#engine-live[hidden]{display:none}
+#engine-live .lm-head,#engine-live .lm-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#engine-live .lm-head{font-size:15px;font-weight:700}
+#engine-live .lm-clock{margin-left:auto;font-size:12px;font-weight:400;color:var(--muted,#567083)}
+#engine-live .lm-row{border-top:1px solid var(--line,#e7eef1);padding-top:9px;margin-top:9px}
+#engine-live .lm-badge{border-radius:5px;background:var(--inset,#edf2f7);color:var(--muted,#506473);padding:2px 8px;font-size:12px}
+#engine-live .lm-on{background:var(--green-bg,#def5ee);color:var(--green,#006951)}
+#engine-live .lm-values{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:8px 0}
+#engine-live .lm-rate{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;color:var(--muted,#536b7d)}
+#engine-live .lm-rate b{font-size:22px;letter-spacing:-.5px;color:var(--green,#007363)}
+#engine-live .lm-rate:nth-child(2) b{color:var(--focus,#3958b4)}
+#engine-live canvas{width:100%;height:40px;display:block;background:var(--inset,#f5f8fb);border-radius:6px}
+#engine-live .lm-info{font-size:12px;color:var(--muted,#526b7e);overflow-wrap:anywhere}
+@media(max-width:500px){#engine-live{padding:12px}#engine-live .lm-rate b{font-size:18px}#engine-live .lm-values{gap:8px}}
+</style>
+<div id="engine-live" hidden role="region" aria-label="로컬 모델 실시간 속도">
+ <div class="lm-head">실시간 추론<span class="lm-clock" id="lm-clock">연결 중</span></div>
+ <div id="lm-body"></div>
+</div>
+<script>
+(()=>{
+ if(!['localhost','127.0.0.1'].includes(location.hostname)||location.pathname.startsWith('/board'))return;
+ const box=document.getElementById('engine-live'),body=document.getElementById('lm-body'),clock=document.getElementById('lm-clock');
+ const korean={idle:'요청 대기',loading:'불러오는 중',reading:'프리필 중',generating:'생성 중',offline:'꺼짐',unavailable:'측정 불가',asleep:'절전',unloaded:'모델 해제'};
+ const MODELS=/*BOARD_MODELS*/[];
+ const titles=Object.fromEntries(MODELS.map(m=>[m.port,m.label]));
+ const rate=v=>v==null?'—':v.toLocaleString('ko-KR',{minimumFractionDigits:1,maximumFractionDigits:1});
+ const stamp=t=>new Date(t+32400000).toISOString().slice(11,19);
+ const make=(tag,cls,text)=>{const n=document.createElement(tag);n.className=cls;if(text!==undefined)n.textContent=text;return n};
+ const series=new Map();
+ let data,busy=false,lastFilter;
+ box.hidden=false;
+ function draw(){
+   if(!data||box.hidden)return;
+   const filter=document.getElementById('model')?.value||'';
+   lastFilter=filter;
+   clock.textContent=stamp(data.now)+' 갱신 · 최근 60초';
+   const list=document.createDocumentFragment();
+   for(const r of data.rows){
+     if(filter && filter!==r.source+' · '+r.port)continue;
+     const row=make('div','lm-row'),top=make('div','lm-top');
+     const active=['reading','generating'].includes(r.state);
+     top.append(make('strong','',titles[r.port]+' · '+r.port),make('span','lm-badge'+(active?' lm-on':''),korean[r.state]));
+     row.append(top);list.append(row);
+     if(['offline','unavailable'].includes(r.state))continue;
+     top.append(make('span','lm-clock','진행 '+(r.active??'—')+' · 대기 '+(r.queued??'—')));
+     const values=make('div','lm-values');row.append(values);
+     const points=series.get(r.port)||[];
+     for(const [k,label] of [['prefill','프리필'],['decode','디코드']]){
+       const cell=make('div','lm-rate'),n=make('b','',rate(r[k])),canvas=make('canvas','');
+       canvas.width=560;canvas.height=80;canvas.setAttribute('aria-hidden','true');
+       cell.append(make('span','',label),n,make('span','','tok/s'),canvas);values.append(cell);
+       const ctx=canvas.getContext('2d'),max=Math.max(1,...points.map(p=>p[k]||0));
+       ctx.fillStyle=k==='prefill'?'#14a88d':'#6585dc';
+       for(const p of points)if(p[k]>0){
+         const h=Math.max(2,Math.round(73*p[k]/max));
+         ctx.fillRect(551-Math.round((data.now-p.t)*.0092),80-h,8,h);
+       }
+     }
+     if(active)row.append(make('div','lm-info','현재 입력 '+(r.prompt??'—')+' · 생성 '+(r.output??'—')+'토큰 · '+rate(r.elapsed)+'초 경과'));
+     const l=r.last;
+     row.append(make('div','lm-info',l?'직전 요청 '+stamp(l.at*1000)+' 시작 · 프리필 '+rate(l.prefill)+' tok/s · 디코드 '+rate(l.decode)+' tok/s · 첫 토큰 '+(l.ttft==null?'—':l.ttft.toFixed(2))+'초':'이번 기동 후 완료된 요청이 없습니다.'));
+   }
+   if(!list.childNodes.length)list.append(make('div','lm-info','실시간 측정은 등록된 로컬 모델 포트('+(MODELS.map(m=>m.port).join(', ')||'없음')+')에서 지원합니다.'));
+   body.replaceChildren(list);
+ }
+ async function update(){
+   if(busy||document.hidden||box.hidden)return;
+   busy=true;
+   try{
+     const resp=await fetch('/api/live',{cache:'no-store',signal:AbortSignal.timeout(2300)});
+     if(!resp.ok)throw Error();
+     data=await resp.json();
+     for(const r of data.rows){
+       if(['offline','unavailable','unloaded','loading'].includes(r.state)){series.delete(r.port);continue}
+       const pts=(series.get(r.port)||[]).filter(p=>p.t>data.now-60000);
+       if(pts.at(-1)?.t!==data.now)pts.push({t:data.now,prefill:r.prefill,decode:r.decode});
+       series.set(r.port,pts);
+     }
+     draw();
+   }catch{data=null;clock.textContent='수신 중단';body.replaceChildren(make('div','lm-info','현재 속도를 확인할 수 없습니다. 자동으로 다시 연결합니다.'))}
+   finally{busy=false}
+ }
+ document.addEventListener('board-model-filter',()=>{if(lastFilter!==document.getElementById('model').value)draw()});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)update()});
+ update();setInterval(update,1000);
+})();
+</script>
